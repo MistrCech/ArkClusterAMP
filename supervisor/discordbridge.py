@@ -4,7 +4,10 @@ Zamerne bez externi zavislosti (urllib), jako rcon.py, a bez Gateway - jen
 REST API v10:
 - hra -> Discord: POST /channels/{id}/messages; co se nahromadi, odejde
   jednou zpravou (rate limit kanalu je par zprav za sekundu);
-- Discord -> hra: GET /channels/{id}/messages?after=<posledni> kazde 3 s.
+- Discord -> hra: GET /channels/{id}/messages?after=<posledni> kazde 3 s;
+- jina hra -> hra: kdyz do tehoz kanalu pise chat jine hry jiny bot (jeho ID
+  je v relay_bots) stejnym tvarem radku "**Jmeno** [Odkud]: text", jdou jeho
+  radky do hry s tim, odkud jsou. Zpravy ostatnich botu se dal zahazuji.
 
 Bot potrebuje v kanalu View Channel, Send Messages a Read Message History,
 a v Developer Portalu (Bot -> Privileged Gateway Intents) Message Content
@@ -48,6 +51,28 @@ def escape_markdown(text):
     return _MD_SPECIAL.sub(r"\\\1", text)
 
 
+# Radek chatu, jak ho do kanalu pise most (tenhle i most jine hry). Jmeno
+# i misto jsou escapovane, takze "** [" ani "]: " v nich bez zpetneho lomitka
+# byt nemuze a radek se neda podvrhnout jmenem.
+_GAME_LINE = re.compile(r"^\*\*((?:\\.|[^\\*])+)\*\* \[((?:\\.|[^\\\]])+)\]: (.+)$")
+_MD_ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")        # zpetne lomitko pred ASCII interpunkci
+
+
+def game_lines(content):
+    """[(odkud, jmeno, text)] z radku zpravy, ktere maji tvar radku chatu."""
+    out = []
+    for line in (content or "").split("\n"):
+        match = _GAME_LINE.match(line.strip())
+        if not match:
+            continue
+        # Zpet z markdownu; U+200B vklada most za '@', aby zprava nikoho nezminila.
+        name, where, text = (" ".join(_MD_ESCAPED.sub(r"\1", part).replace("\u200b", "").split())
+                             for part in match.groups())
+        if name and where and text:
+            out.append((where, name, text))
+    return out
+
+
 def plain_text(message):
     """Obsah zpravy z Discordu jako jeden radek obycejneho textu."""
     content = message.get("content") or ""
@@ -77,9 +102,10 @@ class DiscordError(Exception):
 
 
 class DiscordBridge:
-    """Dve vlakna: odesilani z fronty a polling kanalu (jen s inbound=True)."""
+    """Dve vlakna: odesilani z fronty a polling kanalu (s inbound=True nebo relay_bots)."""
 
-    def __init__(self, token, channel_id, on_message, log, stopping, inbound=True):
+    def __init__(self, token, channel_id, on_message, log, stopping, inbound=True,
+                 relay_bots=(), on_game_line=None):
         self._token = token
         self.channel_id = str(channel_id)
         # on_message(jmeno, text) - zprava z Discordu pro hru.
@@ -87,6 +113,10 @@ class DiscordBridge:
         self.log = log
         self.stopping = stopping
         self.inbound = inbound
+        # ID botu, kteri do kanalu pisou chat jine hry, a on_game_line(odkud,
+        # jmeno, text) pro kazdy jejich radek.
+        self.relay_bots = frozenset(str(b) for b in relay_bots) if on_game_line else frozenset()
+        self.on_game_line = on_game_line
         self.bot_id = None
         self._last_id = None
         self._queue = queue.Queue(maxsize=500)
@@ -98,7 +128,7 @@ class DiscordBridge:
 
     def start(self):
         threading.Thread(target=self._send_loop, name="discord-send", daemon=True).start()
-        if self.inbound:
+        if self.inbound or self.relay_bots:
             threading.Thread(target=self._poll_loop, name="discord-poll", daemon=True).start()
 
     def send(self, line):
@@ -278,9 +308,16 @@ class DiscordBridge:
 
     def _deliver(self, message):
         author = message.get("author") or {}
-        if (author.get("bot") or message.get("webhook_id")
-                or str(author.get("id")) == self.bot_id
-                or message.get("type", 0) not in CHAT_TYPES):
+        author_id = str(author.get("id"))
+        if author_id == self.bot_id or message.get("type", 0) not in CHAT_TYPES:
+            return
+        if author.get("bot") or message.get("webhook_id"):
+            # Webhook muze poslat kdokoli s jeho adresou - verit jde jen botovi podle ID.
+            if author_id in self.relay_bots and not message.get("webhook_id"):
+                for where, name, text in game_lines(message.get("content")):
+                    self.on_game_line(where, name, text)
+            return
+        if not self.inbound:
             return
         text = plain_text(message)
         if not text:

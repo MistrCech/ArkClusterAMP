@@ -391,6 +391,20 @@
         }
     },
     {
+        "DisplayName": "Discord Relay Bots",
+        "Category": "ARK Cluster:hub",
+        "Subcategory": "Cluster:group:3",
+        "Description": "ID botu (carkou), kteri do tehoz kanalu pisou chat jine hry radky ve tvaru **Jmeno** [Odkud]: text. Jejich radky jdou do hry na vsechny mapy jako [Odkud] Jmeno: text. Prazdne = zpravy vsech botu se zahazuji.",
+        "Keywords": "discord,chat,relay,bot",
+        "FieldName": "DiscordRelayBots",
+        "InputType": "text",
+        "IsFlagArgument": false,
+        "ParamFieldName": "DiscordRelayBots",
+        "IncludeInCommandLine": false,
+        "DefaultValue": "",
+        "EnumValues": {}
+    },
+    {
         "DisplayName": "Event",
         "Category": "ARK Cluster:hub",
         "Subcategory": "Events:date_range:4",

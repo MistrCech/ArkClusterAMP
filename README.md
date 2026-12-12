@@ -247,6 +247,7 @@ Pro jednu konkrétní instanci (bez zásahu do repa) jsou v nastavení AMP:
 | *Restart Warning* | text varování před restartem, `{minutes}` = zbývající minuty |
 | *Discord Bot Token*, *Discord Channel ID* | most chatu do kanálu na Discordu — viz Chat a Discord |
 | *Discord -> Game Chat* | zprávy z kanálu i do hry (výchozí zapnuto) |
+| *Discord Relay Bots* | ID botů, jejichž řádky chatu jiné hry jdou z kanálu do hry (výchozí prázdné) — viz Chat a Discord |
 
 Hodnota z nastavení instance má přednost: každý klíč jde na příkazovou řádku jen
 jednou a platí pořadí `ServerSettings.ini` z repa < preset < *Extra Launch Options*
@@ -291,6 +292,13 @@ odkazů, markdown se escapuje. Co se nahromadí, odejde jednou zprávou. Zprávy
 botů a webhooků (i vlastní) se do hry nevracejí. Při 401/403/404 most ohlásí
 chybu jednou a zkouší jen jednou za 10 minut — Discord po 10 000 neplatných
 požadavcích za 10 minut adresu dočasně zablokuje. Token se nikam nevypisuje.
+
+**Chat jiné hry.** Do téhož kanálu může psát chat jiné hry jiný bot, stejným
+tvarem řádku, jakým most píše chat z map: `**Jméno** [Odkud]: text`. Když je ID
+toho bota v *Discord Relay Bots* (víc ID čárkou), jdou jeho řádky do hry na
+všechny mapy jako `[Odkud] Jméno: text`, tedy místo `[Discord]` je vidět hra,
+ze které zpráva přišla. Jiný text téhož bota, ostatní boti a webhooky se dál
+zahazují. Platí i s vypnutým *Discord -> Game Chat*.
 
 ### Stackování
 

@@ -375,6 +375,9 @@ class Config:
         self.discord_token = env("ARK_DISCORD_TOKEN")
         self.discord_channel = env("ARK_DISCORD_CHANNEL")
         self.discord_to_game = env_bool("ARK_DISCORD_TO_GAME")
+        # ID botu (carkou), kteri do tehoz kanalu pisou chat jine hry - jejich
+        # radky "**Jmeno** [Odkud]: text" jdou do hry jako "[Odkud] Jmeno: text".
+        self.discord_relay_bots = [b for b in re.split(r"[,;\s]+", env("ARK_DISCORD_RELAY_BOTS")) if b.isdigit()]
         self.rate_preset = env("ARK_RATE_PRESET") or "normal"
         # Event (mod od Wildcardu): "off", "official" = podle kalendare v events.json,
         # nebo klic eventu - viz resolve_event.
@@ -2070,6 +2073,12 @@ class Supervisor:
         emit("discord", f"<{name}> {text}")
         self._server_chat("Discord", name, text)
 
+    def relay_from_game(self, where, name, text):
+        """Radek chatu jine hry (z kanalu na Discordu) do hry - na vsechny mapy."""
+        where = chat_text(where) or "?"
+        emit(where, f"<{name}> {text}")
+        self._server_chat(where, name, text)
+
     # Delsi zpravu hra stejne neukaze celou (zprava z Discordu muze mit
     # 2000 znaku).
     CHAT_MAX = 300
@@ -2783,7 +2792,8 @@ def main():
         supervisor.discord = DiscordBridge(
             cfg.discord_token, cfg.discord_channel, supervisor.relay_from_discord,
             lambda msg: emit("discord", msg), supervisor.stopping,
-            inbound=cfg.discord_to_game)
+            inbound=cfg.discord_to_game,
+            relay_bots=cfg.discord_relay_bots, on_game_line=supervisor.relay_from_game)
         supervisor.discord.start()
     elif cfg.discord_token or cfg.discord_channel:
         log("VAROVANI: most k Discordu vypnuty - chce token bota i ID kanalu "
