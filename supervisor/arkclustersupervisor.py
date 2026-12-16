@@ -77,6 +77,9 @@ GAMES = {
             "TheIsland_WP", "ScorchedEarth_WP", "TheCenter_WP", "Aberration_WP",
             "Extinction_WP", "Astraeos_WP", "Ragnarok_WP", "Valguero_WP",
             "LostColony_WP", "Genesis_WP",
+            # Placene DLC (Expansion Pass, v101.8, 12/2026). Jmeno overeno v
+            # pakchunk11-WindowsServer.utoc serveru. Index 10 = Game Port +20.
+            "Dragontopia_WP",
         ],
         # "has successfully started!" pise ASA u noveho sveta na ZACATKU
         # nacitani (0,7 GB RAM, ~5 s po startu). Svet je nacteny az s timhle

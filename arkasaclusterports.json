@@ -77,6 +77,14 @@
                 "Ref": "GamePort9",
                 "Name": "Game Port - Genesis_WP",
                 "Description": "Herni provoz mapy Genesis_WP"
+            },
+            {
+                "Protocol": "UDP",
+                "Port": 7797,
+                "Offset": 20,
+                "Ref": "GamePort10",
+                "Name": "Game Port - Dragontopia_WP",
+                "Description": "Herni provoz mapy Dragontopia_WP"
             }
         ]
     },
@@ -158,6 +166,14 @@
                 "Ref": "QueryPort9",
                 "Name": "Query Port - Genesis_WP",
                 "Description": "Steam subsystem mapy Genesis_WP"
+            },
+            {
+                "Protocol": "UDP",
+                "Port": 27025,
+                "Offset": 10,
+                "Ref": "QueryPort10",
+                "Name": "Query Port - Dragontopia_WP",
+                "Description": "Steam subsystem mapy Dragontopia_WP"
             }
         ]
     },
@@ -239,6 +255,14 @@
                 "Ref": "RCONPort9",
                 "Name": "RCON Port - Genesis_WP",
                 "Description": "RCON mapy Genesis_WP (interni, supervisor)"
+            },
+            {
+                "Protocol": "TCP",
+                "Port": 27110,
+                "Offset": 10,
+                "Ref": "RCONPort10",
+                "Name": "RCON Port - Dragontopia_WP",
+                "Description": "RCON mapy Dragontopia_WP (interni, supervisor)"
             }
         ]
     }

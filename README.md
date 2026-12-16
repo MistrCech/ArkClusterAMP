@@ -8,7 +8,7 @@ Dvě šablony, jeden supervisor (hru vybírá proměnná `ARK_GAME`):
 | šablona | hra | hostitel |
 |---|---|---|
 | **ARK: Survival Evolved (Cluster)** | ASE, 13 map | Linux i Windows |
-| **ARK: Survival Ascended (Cluster)** | ASA, 10 map | Windows (ASA server pro Linux neexistuje) |
+| **ARK: Survival Ascended (Cluster)** | ASA, 11 map | Windows (ASA server pro Linux neexistuje) |
 
 Řeší to bolest 13 samostatných instancí: 13 × 15 GB stejných souborů, update, při
 kterém se musí všechny zastavit a každá přepsat zvlášť, a konfigurace, která se

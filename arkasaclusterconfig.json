@@ -170,6 +170,23 @@
         }
     },
     {
+        "DisplayName": "Dragontopia",
+        "Category": "ARK Cluster:hub",
+        "Subcategory": "Maps:map:1",
+        "Description": "Spustit mapu Dragontopia_WP jako soucast clusteru (placene DLC Dragontopia). Porty: Game Port +20, Query Port +10, RCON Port +10.",
+        "Keywords": "map,Dragontopia_WP",
+        "FieldName": "MapDragontopia",
+        "InputType": "checkbox",
+        "IsFlagArgument": false,
+        "ParamFieldName": "MapDragontopia",
+        "IncludeInCommandLine": false,
+        "DefaultValue": "",
+        "EnumValues": {
+            "False": "",
+            "True": "Dragontopia_WP "
+        }
+    },
+    {
         "DisplayName": "Server Name",
         "Category": "ARK Cluster:hub",
         "Subcategory": "Server:dns:2",
