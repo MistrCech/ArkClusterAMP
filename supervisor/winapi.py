@@ -14,7 +14,9 @@ _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _psapi = ctypes.WinDLL("psapi", use_last_error=True)
 
 RELATION_PROCESSOR_CORE = 0
+JOB_OBJECT_BASIC_PROCESS_ID_LIST = 3
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 JOB_OBJECT_LIMIT_AFFINITY = 0x00000010
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 
@@ -53,6 +55,12 @@ class _ProcessMemoryCounters(ctypes.Structure):
                 ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
                 ("PagefileUsage", ctypes.c_size_t),
                 ("PeakPagefileUsage", ctypes.c_size_t)]
+
+
+class _JobProcessIdList(ctypes.Structure):
+    _fields_ = [("NumberOfAssignedProcesses", wintypes.DWORD),
+                ("NumberOfProcessIdsInList", wintypes.DWORD),
+                ("ProcessIdList", ctypes.c_size_t * 64)]
 
 
 class _JobBasicLimitInformation(ctypes.Structure):
@@ -99,6 +107,11 @@ _k32.CloseHandle.argtypes = [wintypes.HANDLE]
 _k32.CloseHandle.restype = wintypes.BOOL
 _k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
 _k32.GetProcessTimes.restype = wintypes.BOOL
+_k32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                           wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+_k32.QueryInformationJobObject.restype = wintypes.BOOL
+_k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+_k32.OpenProcess.restype = wintypes.HANDLE
 _psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ProcessMemoryCounters),
                                         wintypes.DWORD]
 _psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
@@ -189,3 +202,29 @@ def process_stats(handle):
     hundred_ns = ((kernel.dwHighDateTime << 32 | kernel.dwLowDateTime)
                   + (user.dwHighDateTime << 32 | user.dwLowDateTime))
     return rss_kb, hundred_ns / 1e7
+
+
+def job_pids(job):
+    """PID vsech procesu v jobu (vcetne vnorenych jobu)."""
+    info = _JobProcessIdList()
+    if not _k32.QueryInformationJobObject(job, JOB_OBJECT_BASIC_PROCESS_ID_LIST,
+                                          ctypes.byref(info), ctypes.sizeof(info), None):
+        return []
+    return list(info.ProcessIdList[:info.NumberOfProcessIdsInList])
+
+
+def job_stats(job):
+    """Jako process_stats, ale soucet za vsechny procesy v jobu."""
+    rss_kb, cpu = 0, None
+    for pid in job_pids(job):
+        handle = _k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            continue
+        try:
+            one_rss, one_cpu = process_stats(handle)
+        finally:
+            _k32.CloseHandle(handle)
+        rss_kb += one_rss
+        if one_cpu is not None:
+            cpu = (cpu or 0.0) + one_cpu
+    return rss_kb, cpu

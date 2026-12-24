@@ -28,6 +28,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import serverapi
 from discordbridge import DiscordBridge, escape_markdown
 from rcon import RconClient, RconError, RconTimeout
 
@@ -372,6 +373,8 @@ class Config:
         self.save_timeout = env_int("ARK_SAVE_TIMEOUT", 180)
         self.cpu_pinning = env_bool("ARK_CPU_PINNING")
         self.auto_restart = env_bool("ARK_AUTO_RESTART")
+        # AsaApi se pouzije samo, kdyz je u exe AsaApiLoader.exe; 0 = vypnout.
+        self.server_api = env("ARK_SERVER_API", "1") not in ("0", "False", "false")
         self.cross_chat = env_bool("ARK_CROSS_CHAT")
         # Most do Discordu - token bota, ID kanalu a smer z Discordu do hry,
         # viz discordbridge.py. Token se nikam nevypisuje.
@@ -603,12 +606,18 @@ def win_command_line(args):
 _CLK_TCK = None if IS_WINDOWS else os.sysconf("SC_CLK_TCK")
 
 
-def proc_stats(proc):
-    """(RAM v kB, spotrebovane CPU v sekundach) procesu, nebo (0, None)."""
+def proc_stats(proc, job=None):
+    """(RAM v kB, spotrebovane CPU v sekundach) procesu, nebo (0, None).
+
+    S job (Windows) soucet za vsechny procesy mapy: pres AsaApi je proc jen
+    loader a hra je jeho dite.
+    """
     if proc is None:
         return 0, None
     if IS_WINDOWS:
         try:
+            if job:
+                return winapi.job_stats(job)
             return winapi.process_stats(proc._handle)
         except (OSError, AttributeError, ValueError):
             return 0, None
@@ -1251,6 +1260,13 @@ class MapServer:
         self.players = {}
 
         args = self.command_line(preset_rates)
+        api = False
+        if GAME == "asa" and self.cfg.server_api:
+            binary, note = serverapi.choose_binary(self.cfg.binary)
+            api = binary != self.cfg.binary
+            args[0] = str(binary)
+            if note:
+                emit(self.name, note)
         bind = self.cfg.bind_ip if self.cfg.multihome else "0.0.0.0"
         busy = [port for port in (self.ports["game"], self.ports["query"])
                 if udp_port_busy(port, bind)]
@@ -1312,11 +1328,32 @@ class MapServer:
             except (OSError, AttributeError) as exc:
                 emit(self.name, f"VAROVANI: job object selhal - bez pinningu a bez "
                                 f"ukonceni mapy pri padu supervisoru: {exc}")
+            if api and self._job:
+                threading.Thread(target=self._check_api_child,
+                                 args=(self.proc, self._job), daemon=True).start()
 
         self._reader = threading.Thread(target=self._pump_output, daemon=True)
         self._reader.start()
         threading.Thread(target=self._tail_log, args=(self.proc, old_log),
                          daemon=True).start()
+
+    @property
+    def job(self):
+        return self._job
+
+    def _check_api_child(self, proc, job):
+        """Loader pousti hru jako dite - overit, ze padlo do jobu mapy.
+
+        Loader muze dite vytvorit driv, nez ho bind_to_job stihne do jobu dat;
+        hra by pak pri padu supervisoru zustala bezet jako sirotek.
+        """
+        time.sleep(15)
+        if proc.poll() is not None or proc is not self.proc:
+            return
+        count = len(winapi.job_pids(job))
+        emit(self.name, f"AsaApi: loader i hra v jobu mapy ({count} procesy)" if count > 1
+             else "VAROVANI: hra spustena pres AsaApi neni v jobu mapy - pri padu "
+                  "supervisoru by zustala bezet")
 
     def _log_identity(self):
         """(inode, zacatek souboru) logu mapy, nebo None.
@@ -2113,7 +2150,7 @@ class Supervisor:
                     continue
                 up += 1
                 pid = server.proc.pid
-                map_rss, map_cpu = proc_stats(server.proc)
+                map_rss, map_cpu = proc_stats(server.proc, server.job)
                 rss_kb += map_rss
                 if map_cpu is None:
                     continue
@@ -2289,7 +2326,7 @@ class Supervisor:
             else:
                 state, pid = "STOJI", "-"      # zastavena zamerne
             cores = cpu_list(server.cores) if server.cores else "-"
-            ram = (f"{proc_stats(server.proc)[0] / 1048576:.1f}G"
+            ram = (f"{proc_stats(server.proc, server.job)[0] / 1048576:.1f}G"
                    if server.running else "-")
             log(f"  {server.name:<16} {state:<9} pid={pid:<8} "
                 f"game={server.ports['game']} hracu={len(server.players)} "
