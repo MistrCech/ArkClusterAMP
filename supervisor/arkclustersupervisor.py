@@ -1108,6 +1108,7 @@ class MapServer:
         self.desired_up = False
         # RLock, protoze restart_map drzi zamek pres stop() i start().
         self._lock = threading.RLock()
+        self._api_stuck = None               # otisk exe, se kterym AsaApi uvizlo
 
     # --- spousteni ---
 
@@ -1262,7 +1263,7 @@ class MapServer:
         args = self.command_line(preset_rates)
         api = False
         if GAME == "asa" and self.cfg.server_api:
-            binary, note = serverapi.choose_binary(self.cfg.binary)
+            binary, note = serverapi.choose_binary(self.cfg.binary, stuck=self._api_stuck)
             api = binary != self.cfg.binary
             args[0] = str(binary)
             if note:
@@ -1330,7 +1331,8 @@ class MapServer:
                                 f"ukonceni mapy pri padu supervisoru: {exc}")
             if api and self._job:
                 threading.Thread(target=self._check_api_child,
-                                 args=(self.proc, self._job), daemon=True).start()
+                                 args=(self.proc, self._job, old_log, preset_rates),
+                                 daemon=True).start()
 
         self._reader = threading.Thread(target=self._pump_output, daemon=True)
         self._reader.start()
@@ -1341,11 +1343,13 @@ class MapServer:
     def job(self):
         return self._job
 
-    def _check_api_child(self, proc, job):
-        """Loader pousti hru jako dite - overit, ze padlo do jobu mapy.
+    def _check_api_child(self, proc, job, old_log, preset_rates):
+        """Loader pousti hru jako dite - overit job a ze AsaApi neuvizlo.
 
         Loader muze dite vytvorit driv, nez ho bind_to_job stihne do jobu dat;
-        hra by pak pri padu supervisoru zustala bezet jako sirotek.
+        hra by pak pri padu supervisoru zustala bezet jako sirotek. A kdyz
+        AsaApi tabulku offsetu nestahne, ceka donekonecna jeste pred logem hry
+        (overeno 24. 12. 2026) - pak se mapa pusti znovu bez pluginu.
         """
         time.sleep(15)
         if proc.poll() is not None or proc is not self.proc:
@@ -1354,6 +1358,27 @@ class MapServer:
         emit(self.name, f"AsaApi: loader i hra v jobu mapy ({count} procesy)" if count > 1
              else "VAROVANI: hra spustena pres AsaApi neni v jobu mapy - pri padu "
                   "supervisoru by zustala bezet")
+        deadline = time.time() + serverapi.STUCK_AFTER
+        while time.time() < deadline:
+            current = self._log_identity()
+            if current and current[1] and current != old_log:
+                return
+            if proc.poll() is not None or proc is not self.proc or not self.desired_up:
+                return
+            time.sleep(2)
+        with self._lock:
+            if proc.poll() is not None or proc is not self.proc or not self.desired_up:
+                return
+            emit(self.name, f"VAROVANI: AsaApi po {serverapi.STUCK_AFTER} s nepustilo hru dal - "
+                            f"mapa se pousti znovu BEZ pluginu")
+            self._api_stuck = serverapi.fingerprint(self.cfg.binary)
+            winapi.terminate_job(job)
+            try:
+                proc.wait(30)
+            except subprocess.TimeoutExpired:
+                emit(self.name, "CHYBA: loader AsaApi nejde ukoncit")
+                return
+            self._start_locked(preset_rates)
 
     def _log_identity(self):
         """(inode, zacatek souboru) logu mapy, nebo None.

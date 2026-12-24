@@ -14,12 +14,18 @@ from pathlib import Path
 DEFAULT_URLS = ["https://cdn.pelayori.com/cache/", "https://cdn.shadowhunter.co.za/cache/",
                 "https://cdn.shadowhunter-systems.co.za/cache/"]
 TIMEOUT = 10
+MIN_ARCHIVE = 1 << 20                        # skutecna tabulka ma ~23 MB
+STUCK_AFTER = 240                            # s bez logu hry = AsaApi ceka na tabulku
 _hashes = {}                                 # (cesta, velikost, mtime) -> sha256
 
 
+def fingerprint(path):
+    stat = Path(path).stat()
+    return str(path), stat.st_size, stat.st_mtime_ns
+
+
 def file_sha256(path):
-    stat = path.stat()
-    key = (str(path), stat.st_size, stat.st_mtime_ns)
+    key = fingerprint(path)
     if key not in _hashes:
         digest = hashlib.sha256()
         with open(path, "rb") as handle:
@@ -62,18 +68,22 @@ def remote_cache_exists(url):
     request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:
-            return reply.status == 200
+            # Nektera CDN vraci 200 (HTML, bez delky) i na neexistujici adresu.
+            return (reply.status == 200
+                    and int(reply.headers.get("Content-Length") or 0) >= MIN_ARCHIVE)
     except (urllib.error.URLError, OSError, ValueError):
         return False
 
 
-def choose_binary(binary, exists=remote_cache_exists):
+def choose_binary(binary, exists=remote_cache_exists, stuck=None):
     """(cim spustit, hlaska nebo None). Loader jen kdyz je nainstalovany a pojede."""
     binary = Path(binary)
     loader = binary.parent / "AsaApiLoader.exe"
     if not loader.exists():
         return binary, None
     try:
+        if stuck and stuck == fingerprint(binary):
+            return binary, "VAROVANI: AsaApi s touhle verzi hry uvizlo - mapa jede BEZ pluginu"
         digest = file_sha256(binary)
     except OSError as exc:
         return binary, f"VAROVANI: AsaApi vynechano, exe nejde precist: {exc}"

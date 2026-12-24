@@ -110,6 +110,8 @@ _k32.GetProcessTimes.restype = wintypes.BOOL
 _k32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
                                            wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
 _k32.QueryInformationJobObject.restype = wintypes.BOOL
+_k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+_k32.TerminateJobObject.restype = wintypes.BOOL
 _k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 _k32.OpenProcess.restype = wintypes.HANDLE
 _psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ProcessMemoryCounters),
@@ -211,6 +213,11 @@ def job_pids(job):
                                           ctypes.byref(info), ctypes.sizeof(info), None):
         return []
     return list(info.ProcessIdList[:info.NumberOfProcessIdsInList])
+
+
+def terminate_job(job):
+    """Okamzite ukonci vsechny procesy v jobu. Jen kdyz neni co ulozit."""
+    _k32.TerminateJobObject(job, 1)
 
 
 def job_stats(job):
